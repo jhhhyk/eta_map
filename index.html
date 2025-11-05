@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>ETA 지도(정적 데이터)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://unpkg.com/maplibre-gl@3.6.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@3.6.1/dist/maplibre-gl.js"></script>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #appbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 56px;
+      display: flex; align-items: center; gap: 12px; padding: 0 16px;
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(8px);
+      border-bottom: 1px solid #eee; z-index: 10;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans KR', Arial, sans-serif;
+    }
+    #map { position: absolute; top: 56px; bottom: 0; left: 0; right: 0; }
+    #status { color:#666; font-size:12px; }
+    #legend {
+      position: absolute; right: 12px; bottom: 12px; z-index: 5;
+      background: rgba(255,255,255,0.9); backdrop-filter: blur(6px);
+      padding: 8px 10px; border-radius: 12px; border: 1px solid #eee;
+      font: 12px/1.4 system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans KR', Arial, sans-serif;
+    }
+    .lg-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+    .swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #9994; display:inline-block; }
+  </style>
+</head>
+<body>
+  <div id="appbar">
+    <strong style="font-weight:700;">ETA 지도</strong>
+    <span id="status">데이터 로딩 중…</span>
+  </div>
+  <div id="map"></div>
+  <div id="legend">
+    <div style="font-weight:600; margin-bottom:4px;">ETA(분) 색상</div>
+    <div class="lg-row"><span class="swatch" style="background:#22c55e"></span><span>0–5</span></div>
+    <div class="lg-row"><span class="swatch" style="background:#84cc16"></span><span>5–10</span></div>
+    <div class="lg-row"><span class="swatch" style="background:#eab308"></span><span>10–15</span></div>
+    <div class="lg-row"><span class="swatch" style="background:#f97316"></span><span>15–20</span></div>
+    <div class="lg-row"><span class="swatch" style="background:#ef4444"></span><span>20–30</span></div>
+    <div class="lg-row"><span class="swatch" style="background:#8b5cf6"></span><span>30+</span></div>
+  </div>
+
+  <script>
+    const CENTER = [126.936925, 37.563736]; // 연세대 도서관
+
+    const osmStyle = {
+      version: 8,
+      sources: {
+        osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' }
+      },
+      layers: [{ id: 'osm', type: 'raster', source: 'osm', minzoom: 0, maxzoom: 19 }]
+    };
+
+    const map = new maplibregl.Map({ container: 'map', style: osmStyle, center: CENTER, zoom: 12 });
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-left');
+    new maplibregl.Marker({ color: '#1a73e8' }).setLngLat(CENTER).setPopup(new maplibregl.Popup({ offset: 12 }).setHTML('<b>연세대학교 중앙도서관</b>')).addTo(map);
+
+    function setStatus(t){ document.getElementById('status').textContent = t; }
+
+    map.on('load', async () => {
+      map.addSource('points', {
+        type: 'geojson',
+        data: { type:'FeatureCollection', features:[] },
+        cluster: true, clusterMaxZoom: 14, clusterRadius: 60
+      });
+
+      map.addLayer({
+        id: 'clusters', type: 'circle', source: 'points', filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': ['step', ['get','point_count'], '#bbdefb', 50, '#90caf9', 200, '#42a5f5'],
+          'circle-radius': ['step', ['get','point_count'], 16, 50, 22, 200, 28],
+          'circle-stroke-width': 1, 'circle-stroke-color': '#fff'
+        }
+      });
+      map.addLayer({
+        id: 'cluster-count', type: 'symbol', source: 'points', filter: ['has','point_count'],
+        layout: { 'text-field': ['to-string', ['get','point_count']], 'text-size': 12 },
+        paint: { 'text-color': '#114' }
+      });
+      map.addLayer({
+        id: 'unclustered-point', type: 'circle', source: 'points', filter: ['!',['has','point_count']],
+        paint: {
+          'circle-radius': ['interpolate',['linear'],['zoom'], 10,4, 14,8, 16,10],
+          'circle-color': ['step', ['get','eta'],
+            '#22c55e', 5, '#84cc16', 10, '#eab308', 15, '#f97316', 20, '#ef4444', 30, '#8b5cf6'
+          ],
+          'circle-stroke-width': 1, 'circle-stroke-color': '#fff'
+        }
+      });
+
+      map.on('click','clusters', (e)=>{
+        const f = map.queryRenderedFeatures(e.point, { layers:['clusters'] })[0];
+        map.getSource('points').getClusterExpansionZoom(f.properties.cluster_id, (err, zoom)=>{
+          if (err) return; map.easeTo({ center: f.geometry.coordinates, zoom });
+        });
+      });
+
+      map.on('click','unclustered-point', (e)=>{
+        const f = e.features[0], p = f.properties;
+        const html = `
+          <div style="font:13px/1.5 system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans KR', Arial;">
+            <div style="font-weight:700; margin-bottom:4px;">${esc(p.name||'')}</div>
+            <div><b>용도</b> ${esc(p.usage||'')}</div>
+            <div><b>주소</b> ${esc(p.address||'')}</div>
+            <div><b>ETA</b> ${p.eta? Number(p.eta).toFixed(0):'-'} 분</div>
+          </div>`;
+        new maplibregl.Popup({ offset: 10 }).setLngLat(f.geometry.coordinates).setHTML(html).addTo(map);
+      });
+
+      try {
+        setStatus('데이터 로딩 중…');
+        const res = await fetch('data/data.json', { cache: 'no-store' });
+        const geo = await res.json();
+        map.getSource('points').setData(geo);
+        setStatus(`총 ${geo.features.length.toLocaleString()}개 포인트`);
+      } catch (e) {
+        console.error(e);
+        setStatus('데이터 로딩 실패');
+      }
+    });
+
+    function esc(s){ return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+  </script>
+</body>
+</html>
