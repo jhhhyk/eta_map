@@ -17,15 +17,18 @@ LIB_LNG = 126.936898
 ODSAY_KEY = os.getenv("ODSAY_API_KEY")
 ODSAY_BASE = "https://api.odsay.com/v1/api"
 
+# [수정됨] 키가 없어도 일단 서버는 켜지게 변경 (대신 로그에 경고 출력)
 if not ODSAY_KEY:
-    raise RuntimeError("환경변수 ODSAY_API_KEY 를 설정해 주세요.")
+    print("⚠️ 경고: ODSAY_API_KEY가 설정되지 않았습니다. API 요청 시 에러가 발생할 수 있습니다.")
+    # raise RuntimeError(...)  <-- 이 줄을 지워서 서버가 꺼지는 것을 방지
 
 app = FastAPI()
 
-# 개발 편의를 위해 CORS 널널하게 허용 (필요시 tighten)
+# [수정됨] CORS 설정 확실하게 적용
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["*"],  # 모든 주소 허용
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -33,6 +36,10 @@ app.add_middleware(
 # ----- ODsay 공통 호출 -----
 
 def odsay_get(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    # 키가 없을 때 여기서 에러 발생시키기
+    if not ODSAY_KEY:
+         raise HTTPException(status_code=500, detail="서버 내부 오류: ODSAY_API_KEY가 설정되지 않았습니다.")
+
     """ODSAY GET 요청 + 기본 에러 처리"""
     url = f"{ODSAY_BASE}/{endpoint.lstrip('/')}"
     merged = {
