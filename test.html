@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+  <title>네이버 지도 테스트</title>
+
+  <!-- ✅ 공식 튜토리얼과 동일한 스크립트 -->
+  <script type="text/javascript"
+          src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=evhib7m5a4&callback=initMap">
+  </script>
+</head>
+<body>
+  <div id="map" style="width:100%;height:400px;"></div>
+
+  <script>
+    var map = null;
+
+    function initMap() {
+      var mapOptions = {
+        center: new naver.maps.LatLng(37.3595704, 127.105399), // 그냥 예시 좌표
+        zoom: 10
+      };
+
+      map = new naver.maps.Map('map', mapOptions);
+    }
+  </script>
+</body>
+</html>
